@@ -1,0 +1,124 @@
+server:
+  port: 8085
+  servlet:
+    context-path: /ai
+spring:
+  application:
+    name: roadmap-ai-service
+  boot:
+    admin:
+      client:
+        url: ${SPRING_BOOT_ADMIN_URL:http://localhost:8095}
+        instance:
+          service-url: ${ROADMAP_AI_SERVICE_URL:http://localhost:8085/ai}
+          name: roadmap-ai-service
+  datasource:
+    url: ${POSTGRES_URL}
+    username: ${POSTGRES_USERNAME}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: ${POSTGRES_AI_SCHEMA:ai}
+    show-sql: true
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4o-mini}
+          temperature: 1.0
+      embedding:
+        options:
+          model: text-embedding-3-small
+
+    vectorstore:
+      pgvector:
+        schema-name: ${PGVECTOR_SCHEMA}
+        initialize-schema: true
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+            platform: postgresql
+  data:
+    mongodb:
+      uri: ${MONGODB_URL:mongodb://localhost:27017/roadmap_ai}
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6382}
+      timeout: 5000ms
+      database: 0
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+
+rabbitmq:
+  exchange:
+    ai-events: ai.events.exchange
+    ai-events-dlx: ai.events.exchange.dlx
+    roadmap: roadmap.exchange
+  queue:
+    ai-ingest-node: ai.ingest.node.queue
+    ai.ingest-node-dlx: ai.ingest.node.queue.dlx
+  routing-key:
+    ai-ingest-node: ingest.node
+  listener:
+    simple:
+      concurrency: 3
+      prefetch: 1
+ingest:
+  pg-vector:
+    schema-name: ${PGVECTOR_SCHEMA}
+    table-name: vector_store
+
+grpc:
+  client:
+    roadmap-service:
+      address: static://roadmap-service:9083
+      negotiationType: PLAINTEXT
+
+tavily:
+  api-key: ${TAVILY_API_KEY}
+  timeout-seconds: 10
+
+ai:
+  callback:
+    timeout-minutes: ${AI_CALLBACK_TIMEOUT_MINUTES:5}
+  watchdog:
+    interval-minutes: ${AI_WATCHDOG_INTERVAL_MINUTES:2}
+  retry:
+    max-count: ${AI_RETRY_MAX_COUNT:3}
+
+# Swagger/OpenAPI Configuration
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    display-request-duration: true
+    doc-expansion: none
+  show-actuator: false
+
+notification:
+  stream:
+    key: notification_stream
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,loggers
+  endpoint:
+    health:
+      show-details: always

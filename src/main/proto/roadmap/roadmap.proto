@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package roadmap;
+
+option java_multiple_files = true; // Generate mỗi message/service thành 1 file Java riêng
+option java_package = "com.techmap.aiservice.grpc.client";
+option java_outer_classname = "RoadmapProto";
+
+// Service for lightweight roadmap lookups
+service RoadmapLookupService {
+  // Get roadmap name by ID (single)
+  rpc GetRoadmapName(GetRoadmapNameRequest) returns (RoadmapNameResponse);
+
+  // Get multiple roadmap names by IDs (batch)
+  rpc GetRoadmapNames(GetRoadmapNamesRequest) returns (RoadmapNamesResponse);
+}
+
+// Request message for single roadmap name lookup
+message GetRoadmapNameRequest {
+  string roadmap_id = 1;
+}
+
+// Response message for single roadmap name lookup
+message RoadmapNameResponse {
+  string roadmap_id = 1;
+  string name = 2;
+  bool found = 3;
+}
+
+// Request message for batch roadmap names lookup
+message GetRoadmapNamesRequest {
+  repeated string roadmap_ids = 1;
+}
+
+// Response message for batch roadmap names lookup
+message RoadmapNamesResponse {
+  map<string, string> roadmap_names = 1;  // id -> name mapping
+}

@@ -1,0 +1,15 @@
+version: "3.9"
+
+services:
+  roadmap-ai-service:
+    build: .
+    container_name: roadmap-ai-service
+    ports:
+      - "8085:8085"
+    env_file:
+      - ./.env
+    environment:
+      - N8N_CALLBACK_BASE_URL=${N8N_CALLBACK_BASE_URL:-http://roadmap-ai-service:8085/ai}
+      - N8N_CALLBACK_SECRET=${N8N_CALLBACK_SECRET:-changeme}
+    restart: always
+
