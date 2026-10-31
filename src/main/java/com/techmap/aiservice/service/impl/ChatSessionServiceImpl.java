@@ -63,7 +63,7 @@ public class ChatSessionServiceImpl implements ChatSessionService {
                 });
         log.info("chat session id: {}", chatSession.getId());
         ChatSessionResponse response = chatSessionMapper.toResponse(chatSession);
-        log.info("chat session response: {}", response);
+        log.debug("Chat session loaded");
         return response;
     }
 }

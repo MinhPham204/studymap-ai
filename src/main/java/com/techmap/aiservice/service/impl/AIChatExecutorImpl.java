@@ -35,13 +35,12 @@ public class AIChatExecutorImpl implements AIChatExecutor {
                     .call()
                     .content();
             String json = extractJson(raw);
-            log.debug("executeForEntity attempt={}, type={}, json={}", attempt, responseType.getSimpleName(), json);
+            log.debug("executeForEntity attempt={}, type={}", attempt, responseType.getSimpleName());
             try {
                 return objectMapper.readValue(json, responseType);
             } catch (Exception e) {
                 lastException = e;
-                log.warn("executeForEntity attempt={}/{} parse failed for {}: {}", attempt, maxAttempts, responseType.getSimpleName(), e.getMessage());
-                log.warn("Raw AI response was: {}", raw);
+                log.warn("executeForEntity attempt={}/{} parse failed for {}", attempt, maxAttempts, responseType.getSimpleName());
             }
         }
         throw new RuntimeException(
@@ -72,6 +71,11 @@ public class AIChatExecutorImpl implements AIChatExecutor {
 
     @Override
     public String executeMemoryChat(UUID conversationId, String systemPrompt, String question, Advisor advisor) {
+        return executeMemoryChat(conversationId.toString(), systemPrompt, question, advisor);
+    }
+
+    @Override
+    public String executeMemoryChat(String conversationId, String systemPrompt, String question, Advisor advisor) {
         return chatClient.prompt()
                 .system(systemPrompt)
                 .user(question)

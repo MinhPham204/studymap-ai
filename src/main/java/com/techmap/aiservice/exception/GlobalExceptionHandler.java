@@ -10,6 +10,13 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ResponseEntity<ApiResponse<Object>> handleAccessDenied() {
+        var error = ErrorCode.ACCESS_DENIED;
+        return ResponseEntity.status(error.getStatusCode()).body(ApiResponse.builder()
+                .code(error.getCode()).message(error.getMessage()).build());
+    }
+
     @ExceptionHandler(value = IllegalArgumentException.class)
     ResponseEntity<ApiResponse<Object>> handleIllegalArgumentException(IllegalArgumentException e) {
         log.warn("Invalid request: {}", e.getMessage());

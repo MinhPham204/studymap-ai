@@ -7,6 +7,13 @@ import org.springframework.http.HttpStatusCode;
 @Getter
 public enum ErrorCode {
     UNCATEGORIZED_EXCEPTION(9999, "Uncategorized error.", HttpStatus.INTERNAL_SERVER_ERROR),
+    NODE_CHAT_FORBIDDEN(4010, "You cannot access this node or chat session.", HttpStatus.FORBIDDEN),
+    NODE_CHAT_SOURCE_NOT_FOUND(4011, "Node source not found.", HttpStatus.NOT_FOUND),
+    NODE_CHAT_SOURCE_UNAVAILABLE(4012, "Node source is temporarily unavailable.", HttpStatus.SERVICE_UNAVAILABLE),
+    NODE_CHAT_SOURCE_CHANGED(4013, "Node source changed. Reload before asking again.", HttpStatus.CONFLICT),
+    NODE_CHAT_UNAVAILABLE(4014, "Chat is temporarily unavailable. Please try again.", HttpStatus.SERVICE_UNAVAILABLE),
+    NODE_CHAT_SOURCE_TOO_LARGE(4015, "Node content exceeds the chat source limit.", HttpStatus.PAYLOAD_TOO_LARGE),
+    ACCESS_DENIED(4001, "Access denied.", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(4000, "Invalid request.", HttpStatus.BAD_REQUEST);
 
 

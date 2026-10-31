@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class NodeScopeHandler implements AIScopeHandler {
+    com.techmap.aiservice.service.nodechat.NodeChatService nodeChatService;
     RoadMapService roadMapService;
     DocumentIngestFactory documentIngest;
     AIChatExecutor aiChatExecutor;
@@ -65,79 +66,7 @@ public class NodeScopeHandler implements AIScopeHandler {
     }
 
     private AIResponse nodeChatHandler(AIRequest request) {
-        NodeChatOptionsRequest options =
-                objectMapper.convertValue(
-                        request.getOptions(),
-                        NodeChatOptionsRequest.class
-                );
-        String roadmapId = options.getRoadmapId();
-        String nodeId = options.getNodeId();
-        if (options.getSessionId() == null) {
-            log.error("Missing sessionId for node chat. roadmapId={}, nodeId={}", roadmapId, nodeId);
-            throw new AppException(ErrorCode.INVALID_REQUEST);
-        }
-        ChatSession session = chatSessionRepository.findById(options.getSessionId())
-                .orElseThrow(() -> {
-                    log.error("Chat session not found. sessionId={}", options.getSessionId());
-                    return new AppException(ErrorCode.INVALID_REQUEST);
-                });
-
-        // save user prompt
-        chatMessageRepository.save(ChatMessage.builder()
-                        .chatSession(session)
-                        .role(EMessageRole.USER)
-                        .content(request.getUserPrompt())
-                .build());
-        log.info("Save user chat message for chat session id: {}", session.getId());
-
-        // Get node from roadmap
-        Node node = roadMapService.getNodeById(roadmapId, nodeId)
-                .orElseThrow(() -> {
-                    log.error("Node not found. roadmapId={}, nodeId={}", roadmapId, nodeId);
-                    return new RuntimeException("Node not found with id: " + nodeId
-                        + " in roadmap: " + roadmapId);
-                });
-
-        String content = node.getContent();
-
-        ChatMessage assistantMessage = ChatMessage.builder()
-                .chatSession(session)
-                .role(EMessageRole.ASSISTANT)
-                .build();
-
-        // Check if content is empty
-        if (content == null || content.isBlank()) {
-            assistantMessage.setContent("Node has no content");
-        } else {
-            // retrieval
-            Advisor advisor = ragAdvisorFactory.buildNodeAdvisor(node.getNodeId());
-
-            // get systemPrompt
-            String systemPrompt = promptTemplateFactory.buildNodeSystemPrompt();
-
-            // get result content
-            String resultContent = aiChatExecutor.executeMemoryChat(options.getSessionId(),
-                    systemPrompt,
-                    request.getUserPrompt(), advisor);
-
-            assistantMessage.setContent(resultContent);
-        }
-        // save chat message
-        ChatMessage chatMessage = chatMessageRepository.save(assistantMessage);
-        log.info("Save assistant chat message for chat session id: {}", session.getId());
-        ChatMessageResponse messageResponse = chatMessageMapper.toResponse(chatMessage);
-        log.info("Assistant response: {}", messageResponse);
-        return AIResponse.builder()
-                .scope(request.getScope())
-                .mode(request.getMode())
-                .data(NodeChatResponse
-                        .builder()
-                        .roadmapId(roadmapId)
-                        .nodeId(nodeId)
-                        .userPrompt(request.getUserPrompt())
-                        .messageResponse(messageResponse)
-                        .build())
-                .build();
+        return nodeChatService.chat(request);
     }
 
     private AIResponse genContentNodeHandler(AIRequest request) {
