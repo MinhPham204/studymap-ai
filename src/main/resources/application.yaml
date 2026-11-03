@@ -3,6 +3,8 @@ server:
   servlet:
     context-path: /ai
 spring:
+  config:
+    import: "optional:file:.env[.properties]"
   application:
     name: roadmap-ai-service
   boot:
@@ -13,8 +15,8 @@ spring:
           service-url: ${ROADMAP_AI_SERVICE_URL:http://localhost:8085/ai}
           name: roadmap-ai-service
   datasource:
-    url: ${POSTGRES_URL}
-    username: ${POSTGRES_USERNAME}
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5433/profile-db}
+    username: ${POSTGRES_USERNAME:profile_user}
     password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
   jpa:
@@ -38,7 +40,7 @@ spring:
 
     vectorstore:
       pgvector:
-        schema-name: ${PGVECTOR_SCHEMA}
+        schema-name: ${PGVECTOR_SCHEMA:ai}
         initialize-schema: true
     chat:
       memory:
@@ -48,7 +50,7 @@ spring:
             platform: postgresql
   data:
     mongodb:
-      uri: ${MONGODB_URL:mongodb://localhost:27017/roadmap_ai}
+      uri: ${MONGODB_URL:mongodb://localhost:27017/roadmap-ai-db?directConnection=true}
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6382}
@@ -76,7 +78,7 @@ rabbitmq:
       prefetch: 1
 ingest:
   pg-vector:
-    schema-name: ${PGVECTOR_SCHEMA}
+    schema-name: ${PGVECTOR_SCHEMA:ai}
     table-name: vector_store
 
 grpc:

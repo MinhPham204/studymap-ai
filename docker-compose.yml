@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   roadmap-ai-service:
     build: .
@@ -9,7 +7,19 @@ services:
     env_file:
       - ./.env
     environment:
+      - MONGODB_URL=mongodb://mongodb:27017/roadmap-ai-db?directConnection=true
+      # Standalone Compose reaches the shared PostgreSQL through its published host port.
+      - POSTGRES_URL=jdbc:postgresql://host.docker.internal:5433/profile-db
+      - POSTGRES_AI_SCHEMA=ai
+      - PGVECTOR_SCHEMA=ai
       - N8N_CALLBACK_BASE_URL=${N8N_CALLBACK_BASE_URL:-http://roadmap-ai-service:8085/ai}
       - N8N_CALLBACK_SECRET=${N8N_CALLBACK_SECRET:-changeme}
     restart: always
+    networks:
+      - memap-network
+
+networks:
+  memap-network:
+    name: studymap_memap-network
+    external: true
 
