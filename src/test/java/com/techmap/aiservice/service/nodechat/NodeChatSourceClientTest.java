@@ -26,6 +26,25 @@ class NodeChatSourceClientTest {
                 .andRespond(withSuccess("{\"code\":1000,\"result\":{\"roadmapId\":\"r\",\"nodeId\":\"n\",\"revision\":\"rev1\",\"plainText\":\"HashMap\"}}", MediaType.APPLICATION_JSON));
         assertThat(client.load("r", "n").plainText()).isEqualTo("HashMap"); server.verify();
     }
+    @Test void oldResponseWithoutOrientationFieldsStillParsesWithEmptyNeighbors() {
+        server.expect(anything()).andRespond(withSuccess("{\"code\":1000,\"result\":{\"roadmapId\":\"r\",\"nodeId\":\"n\",\"revision\":\"rev1\",\"plainText\":\"HashMap\"}}", MediaType.APPLICATION_JSON));
+        var source = client.load("r", "n");
+        assertThat(source.roadmapName()).isNull(); assertThat(source.nodeLabel()).isNull(); assertThat(source.neighbors()).isEmpty();
+    }
+    @Test void newResponseCarriesRoadmapContextAndUnknownFieldsAreIgnored() {
+        server.expect(anything()).andRespond(withSuccess("{\"code\":1000,\"result\":{\"roadmapId\":\"r\",\"nodeId\":\"n\",\"revision\":\"rev1\",\"plainText\":\"HashMap\","
+                + "\"roadmapName\":\"Java\",\"nodeLabel\":\"03\",\"futureField\":1,\"neighbors\":[{\"nodeId\":\"a\",\"label\":\"02\",\"relation\":\"PREVIOUS\",\"excerpt\":\"Set\"}]}}", MediaType.APPLICATION_JSON));
+        var source = client.load("r", "n");
+        assertThat(source.roadmapName()).isEqualTo("Java"); assertThat(source.nodeLabel()).isEqualTo("03");
+        assertThat(source.neighbors()).containsExactly(new NodeChatSourceClient.Neighbor("a", "02", "PREVIOUS", "Set"));
+    }
+    @Test void sameLessonIgnoresOrientationButNotTextOrRevision() {
+        var base = new NodeChatSourceClient.Source("r", "n", "rev", "text", "Java", "03", List.of());
+        assertThat(base.sameLesson(new NodeChatSourceClient.Source("r", "n", "rev", "text", "Renamed", "03b", List.of(new NodeChatSourceClient.Neighbor("a", "x", "NEXT", "y"))))).isTrue();
+        assertThat(base.sameLesson(new NodeChatSourceClient.Source("r", "n", "rev2", "text"))).isFalse();
+        assertThat(base.sameLesson(new NodeChatSourceClient.Source("r", "n", "rev", "changed"))).isFalse();
+        assertThat(base.sameLesson(null)).isFalse();
+    }
     @Test void mapsUpstreamErrorsSafelyAndDoesNotFallback() {
         for (var status : List.of(HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND, HttpStatus.INTERNAL_SERVER_ERROR)) {
             server.reset(); server.expect(anything()).andRespond(withStatus(status).body("private upstream data"));

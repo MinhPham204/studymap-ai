@@ -43,15 +43,17 @@ public class NodeChatService {
         String answer;
         if (source.plainText().isBlank()) answer = "Node chưa có nội dung để trả lời.";
         else {
-            String system = prompts.buildNodeSystemPrompt() + "\nLịch sử chỉ giúp hiểu câu hỏi nối tiếp, không là chứng cứ học liệu. "
-                    + "Chỉ khẳng định kiến thức được tài liệu node hiện hành hỗ trợ. Nếu không rõ câu trước đang chỉ điều gì, hỏi lại người dùng.";
+            // History only resolves follow-up references; it is never lesson evidence. The answering policy lives in the node prompt.
+            String system = prompts.buildNodeSystemPrompt() + "\nLịch sử hội thoại chỉ giúp hiểu câu hỏi nối tiếp, không phải nội dung bài học. "
+                    + "Nếu không rõ câu trước đang chỉ điều gì, hỏi lại người dùng.";
             try { answer = executor.executeMemoryChat(memoryKey(user, options.getSessionId(), source), system, request.getUserPrompt(), rag.build(source)); }
             catch (AppException safe) { throw safe; }
             catch (RuntimeException failure) { throw new AppException(ErrorCode.NODE_CHAT_UNAVAILABLE); }
             if (answer == null || answer.isBlank()) throw new AppException(ErrorCode.NODE_CHAT_UNAVAILABLE);
         }
         var current = sources.load(options.getRoadmapId(), options.getNodeId());
-        if (!source.equals(current)) throw new AppException(ErrorCode.NODE_CHAT_SOURCE_CHANGED);
+        // Only the lesson identity/text decides staleness; orientation fields (names, neighbours) may legitimately differ.
+        if (!source.sameLesson(current)) throw new AppException(ErrorCode.NODE_CHAT_SOURCE_CHANGED);
         // Existing persistence, delayed until the request succeeds. Never save raw source or provider exceptions.
         messages.save(ChatMessage.builder().chatSession(session).role(EMessageRole.USER).content(request.getUserPrompt()).build());
         var saved = messages.save(ChatMessage.builder().chatSession(session).role(EMessageRole.ASSISTANT).content(answer).build());
