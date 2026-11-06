@@ -11,7 +11,25 @@ import java.time.Duration;
 
 @Component
 public class NodeChatSourceClient {
-    public record Source(String roadmapId, String nodeId, String revision, String plainText) {}
+    /**
+     * The first four fields identify and carry the lesson text. The rest is optional orientation added by newer
+     * roadmap-service versions; an older response simply leaves it null/empty and chat still works.
+     */
+    public record Source(String roadmapId, String nodeId, String revision, String plainText,
+            String roadmapName, String nodeLabel, java.util.List<Neighbor> neighbors) {
+        public Source {
+            neighbors = neighbors == null ? java.util.List.of() : java.util.List.copyOf(neighbors);
+        }
+        public Source(String roadmapId, String nodeId, String revision, String plainText) {
+            this(roadmapId, nodeId, revision, plainText, null, null, null);
+        }
+        /** True when both describe the same lesson text of the same node revision; orientation fields are ignored. */
+        public boolean sameLesson(Source other) {
+            return other != null && java.util.Objects.equals(roadmapId, other.roadmapId) && java.util.Objects.equals(nodeId, other.nodeId)
+                    && java.util.Objects.equals(revision, other.revision) && java.util.Objects.equals(plainText, other.plainText);
+        }
+    }
+    public record Neighbor(String nodeId, String label, String relation, String excerpt) {}
     public record Envelope(Integer code, Source result) {}
     private final RestTemplate rest;
     private final String base;

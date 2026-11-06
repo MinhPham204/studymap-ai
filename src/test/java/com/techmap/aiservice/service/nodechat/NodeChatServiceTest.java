@@ -56,6 +56,14 @@ class NodeChatServiceTest {
         order.verify(source).load("r", "n"); order.verify(executor).executeMemoryChat(anyString(), anyString(), eq("HashMap là gì?"), any());
         order.verify(source).load("r", "n"); order.verify(messages, times(2)).save(any());
     }
+    @Test void systemPromptKeepsTheNodePolicyAndOnlyAddsTheHistoryDisclaimer() {
+        service.chat(request());
+        var system = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(executor).executeMemoryChat(anyString(), system.capture(), anyString(), any());
+        assertThat(system.getValue()).startsWith("Use current node documents only.")
+                .contains("không phải nội dung bài học")
+                .doesNotContain("Chỉ khẳng định kiến thức được tài liệu node hiện hành hỗ trợ");
+    }
     @Test void foreignInactiveWrongScopeAndWrongNodeSessionsAreRejectedBeforeSourceModelOrWrites() {
         session.setUserId("other"); forbidden(); session.setUserId("u");
         session.setContextId("other-node"); forbidden(); session.setContextId("n");
@@ -72,6 +80,13 @@ class NodeChatServiceTest {
         when(executor.executeMemoryChat(anyString(), anyString(), anyString(), any())).thenThrow(new RuntimeException("private provider body"));
         assertThatThrownBy(() -> service.chat(request())).hasMessage(ErrorCode.NODE_CHAT_UNAVAILABLE.getMessage());
         verifyNoInteractions(messages);
+    }
+    @Test void renamedRoadmapOrNeighboursDuringModelDoNotCountAsALessonChange() {
+        var renamed = new NodeChatSourceClient.Source("r", "n", "rev1", snapshot.plainText(), "Tên mới", "Nhãn mới",
+                List.of(new NodeChatSourceClient.Neighbor("a", "x", "PREVIOUS", "y")));
+        when(source.load("r", "n")).thenReturn(snapshot, renamed);
+        assertThat(service.chat(request()).getScope()).isEqualTo(EAIScope.NODE);
+        verify(messages, times(2)).save(any());
     }
     @Test void revisionChangedOrPermissionLostDuringModelDoesNotReturnOrPersistAnswer() {
         when(source.load("r", "n")).thenReturn(snapshot, new NodeChatSourceClient.Source("r", "n", "rev2", snapshot.plainText()));
