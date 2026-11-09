@@ -23,6 +23,23 @@ public final class EmbeddingWorkState {
               SET target_revision = greatest(node_embedding_sync.roadmap_state.target_revision, excluded.target_revision)
             """, roadmapId, revision);
     }
+    /** True when newer work exists and no live lease holds it. */
+    public boolean hasPending(String roadmapId) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM node_embedding_sync.roadmap_state
+             WHERE roadmap_id = ? AND (lease_until IS NULL OR lease_until <= now())
+               AND (applied_revision IS NULL OR applied_revision < target_revision))
+            """, Boolean.class, roadmapId));
+    }
+    public List<String> pendingRoadmaps(int limit) {
+        if (limit < 1) throw new IllegalArgumentException("limit must be positive");
+        return db.queryForList("""
+            SELECT roadmap_id FROM node_embedding_sync.roadmap_state
+             WHERE (lease_until IS NULL OR lease_until <= now())
+               AND (applied_revision IS NULL OR applied_revision < target_revision)
+             ORDER BY roadmap_id LIMIT ?
+            """, String.class, limit);
+    }
     public Lease claim(String roadmapId, Duration duration) {
         if (duration == null || duration.toMillis() < 1) throw new IllegalArgumentException("Lease duration must be positive");
         UUID id = UUID.randomUUID();
