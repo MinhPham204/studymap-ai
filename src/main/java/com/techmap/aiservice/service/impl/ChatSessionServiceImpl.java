@@ -54,7 +54,7 @@ public class ChatSessionServiceImpl implements ChatSessionService {
                     ChatMessage initChatMessage = ChatMessage.builder()
                             .role(EMessageRole.ASSISTANT)
                             .chatSession(initChatSession)
-                            .content("Hello! I'm Memap Assistant, your AI-powered learning companion. What can I help you with today?")
+                            .content("Hello! I'm StudyMap Assistant, your AI-powered learning companion. What can I help you with today?")
                             .build();
 
                     initChatSession.getMessages().add(initChatMessage);
