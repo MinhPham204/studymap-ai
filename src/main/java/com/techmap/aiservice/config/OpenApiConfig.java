@@ -24,12 +24,12 @@ public class OpenApiConfig {
   public OpenAPI customOpenAPI() {
     return new OpenAPI()
         .info(new Info()
-            .title("Memap AI Service API")
+            .title("StudyMap AI Service API")
             .version("1.0.0")
             .description("""
                 ## AI Service API Documentation
 
-                This service provides AI-powered features for the Memap Roadmap application:
+                This service provides AI-powered features for the StudyMap Roadmap application:
 
                 ### Features:
                 - **Quiz Generation**: Generate quiz questions based on roadmap topics
@@ -40,7 +40,7 @@ public class OpenApiConfig {
                 All endpoints require JWT Bearer token authentication.
                 """)
             .contact(new Contact()
-                .name("Memap Team")
+                .name("StudyMap Team")
                 .email("support@memap.ai")
                 .url("https://memap.ai"))
             .license(new License()

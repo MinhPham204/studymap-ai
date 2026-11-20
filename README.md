@@ -1,6 +1,6 @@
 # Roadmap AI Service
 
-MeMap's AI backend for roadmap generation, chat/RAG, quiz generation, and node summaries. HTTP **8085**, servlet context **`/ai`**. Current manifests: Java 21, Spring Boot **3.4.11**, Spring AI **1.1.0**, OpenAI, MongoDB, PostgreSQL/pgvector, Redis, RabbitMQ, gRPC client, and Tavily.
+StudyMap's AI backend for roadmap generation, chat/RAG, quiz generation, and node summaries. HTTP **8085**, servlet context **`/ai`**. Current manifests: Java 21, Spring Boot **3.4.11**, Spring AI **1.1.0**, OpenAI, MongoDB, PostgreSQL/pgvector, Redis, RabbitMQ, gRPC client, and Tavily.
 
 This README was checked against workspace source on 2026-10-22. Several names still mention n8n, but current roadmap generation runs an in-process asynchronous Java pipeline.
 

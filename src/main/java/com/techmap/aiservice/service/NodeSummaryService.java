@@ -69,7 +69,7 @@ public class NodeSummaryService {
 
     SystemMessage systemMessage = new SystemMessage(
         """
-            Bạn là Memap.AI, một trợ lý thông minh chuyên tóm tắt nội dung học tập.
+            Bạn là StudyMap.AI, một trợ lý thông minh chuyên tóm tắt nội dung học tập.
 
             Nhiệm vụ của bạn là tóm tắt nội dung được cung cấp một cách ngắn gọn, súc tích nhưng vẫn đầy đủ các ý chính.
 
