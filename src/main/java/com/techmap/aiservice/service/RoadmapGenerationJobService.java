@@ -28,6 +28,7 @@ import java.util.UUID;
 public class RoadmapGenerationJobService {
     RoadmapGenerationJobRepository repository;
     MongoTemplate mongoTemplate;
+    com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
     public RoadmapGenerationJob createJob(String userId, String topic, String description,
                                           Integer maxNodes, String roadmapCategoryId) {
@@ -53,6 +54,33 @@ public class RoadmapGenerationJobService {
         RoadmapGenerationJob saved = repository.save(job);
         log.info("Created generation job: {}", jobId);
         return saved;
+    }
+
+    /**
+     * Atomically takes a FAILED job for one retry. Of two concurrent retry requests only one gets true, so a run is
+     * never debited twice.
+     */
+    public boolean claimFailedJob(String jobId) {
+        return mongoTemplate.updateFirst(Query.query(Criteria.where("jobId").is(jobId)
+                                .and("status").is(GenerationJobStatus.FAILED)),
+                        new Update().set("status", GenerationJobStatus.PROCESSING).set("updatedAt", Instant.now()),
+                        RoadmapGenerationJob.class)
+                .getModifiedCount() == 1;
+    }
+
+    /** Gives a claimed job back as FAILED when its retry never started (for example no credit). */
+    public void releaseClaim(String jobId) {
+        mongoTemplate.updateFirst(Query.query(Criteria.where("jobId").is(jobId)
+                        .and("status").is(GenerationJobStatus.PROCESSING)),
+                new Update().set("status", GenerationJobStatus.FAILED).set("updatedAt", Instant.now()),
+                RoadmapGenerationJob.class);
+    }
+
+    /** Remembers which credit debit pays for the current run of the job. */
+    public void setCreditReference(String jobId, String creditReference) {
+        mongoTemplate.updateFirst(Query.query(Criteria.where("jobId").is(jobId)),
+                new Update().set("creditReference", creditReference).set("updatedAt", Instant.now()),
+                RoadmapGenerationJob.class);
     }
 
     public RoadmapGenerationJob getJobById(String jobId, String userId) {
@@ -113,6 +141,7 @@ public class RoadmapGenerationJobService {
         job.setUpdatedAt(Instant.now());
         job.setCompletedAt(Instant.now());
         repository.save(job);
+        settleCredit(job);
         log.info("Saved result for job: {}", jobId);
     }
 
@@ -126,7 +155,28 @@ public class RoadmapGenerationJobService {
         job.setUpdatedAt(Instant.now());
         job.setCompletedAt(Instant.now());
         repository.save(job);
+        refundCredit(job);
         log.error("Set error for job {}: {} - {}", jobId, errorCode, errorMessage);
+    }
+
+    /** A failed run returns its credit. The gate makes this idempotent, so repeated FAILED writes refund once. */
+    private void refundCredit(RoadmapGenerationJob job) {
+        if (job.getCreditReference() == null) return;
+        try {
+            creditGate.refund(job.getCreditReference());
+        } catch (RuntimeException failure) {
+            // Marking the job failed must not depend on payment; the charge stays REFUND_PENDING for the retry job.
+            log.error("Could not start the credit refund for job {}: {}", job.getJobId(), failure.toString());
+        }
+    }
+
+    private void settleCredit(RoadmapGenerationJob job) {
+        if (job.getCreditReference() == null) return;
+        try {
+            creditGate.settle(job.getCreditReference());
+        } catch (RuntimeException failure) {
+            log.warn("Could not settle the credit of job {}: {}", job.getJobId(), failure.toString());
+        }
     }
 
     /**

@@ -26,7 +26,12 @@ class NodeChatServiceTest {
     final ChatSessionRepository sessions = mock(ChatSessionRepository.class);
     final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     final ChatMessageMapper mapper = mock(ChatMessageMapper.class);
-    final NodeChatService service = new NodeChatService(source, rag, executor, prompts, sessions, messages, mapper, new ObjectMapper());
+    static ChatDailyLimiter unlimited() {
+        var off = new ChatLimitProperties();
+        off.setEnabled(false);
+        return new ChatDailyLimiter(null, off);
+    }
+    final NodeChatService service = new NodeChatService(source, rag, executor, prompts, sessions, messages, mapper, new ObjectMapper(), unlimited());
     final NodeChatSourceClient.Source snapshot = new NodeChatSourceClient.Source("r", "n", "rev1", "HashMap stores keys and values.");
     ChatSession session;
     AIRequest request() { return AIRequest.builder().scope(EAIScope.NODE).mode(EAIMode.CHAT).userPrompt("HashMap là gì?")
@@ -47,7 +52,7 @@ class NodeChatServiceTest {
         var req = request();
         var expected = com.techmap.aiservice.dto.response.AIResponse.builder().scope(EAIScope.NODE).build();
         when(chat.chat(req)).thenReturn(expected);
-        var handler = new com.techmap.aiservice.service.aihandler.NodeScopeHandler(chat, null, null, null, null, null, null, null, null, null, null);
+        var handler = new com.techmap.aiservice.service.aihandler.NodeScopeHandler(chat, null, null, null, null, null, null, null, null, null, null, null);
         assertThat(handler.handle(req)).isSameAs(expected);
     }
     @Test void chatUsesApiRechecksSourceAndOnlyWritesAfterSuccessfulModel() {

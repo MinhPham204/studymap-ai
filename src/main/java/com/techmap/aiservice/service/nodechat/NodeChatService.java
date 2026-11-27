@@ -26,8 +26,16 @@ public class NodeChatService {
     private final ChatMessageRepository messages;
     private final ChatMessageMapper mapper;
     private final ObjectMapper json;
+    private final ChatDailyLimiter limiter;
 
     public AIResponse chat(AIRequest request) {
+        // The question budget is only spent once the answer is going to be generated, and given back on any failure.
+        var held = new java.util.concurrent.atomic.AtomicReference<>(ChatDailyLimiter.Permit.NONE);
+        try { return answer(request, held); }
+        catch (RuntimeException failure) { limiter.release(held.get()); throw failure; }
+    }
+
+    private AIResponse answer(AIRequest request, java.util.concurrent.atomic.AtomicReference<ChatDailyLimiter.Permit> held) {
         NodeChatOptionsRequest options;
         try { options = json.convertValue(request == null ? null : request.getOptions(), NodeChatOptionsRequest.class); }
         catch (IllegalArgumentException invalid) { throw new AppException(ErrorCode.INVALID_REQUEST); }
@@ -43,6 +51,8 @@ public class NodeChatService {
         String answer;
         if (source.plainText().isBlank()) answer = "Node chưa có nội dung để trả lời.";
         else {
+            // Checked after access and source checks so a refused or empty request costs nothing.
+            held.set(limiter.acquire(user, authorities()));
             // History only resolves follow-up references; it is never lesson evidence. The answering policy lives in the node prompt.
             String system = prompts.buildNodeSystemPrompt() + "\nLịch sử hội thoại chỉ giúp hiểu câu hỏi nối tiếp, không phải nội dung bài học. "
                     + "Nếu không rõ câu trước đang chỉ điều gì, hỏi lại người dùng.";
@@ -59,7 +69,19 @@ public class NodeChatService {
         var saved = messages.save(ChatMessage.builder().chatSession(session).role(EMessageRole.ASSISTANT).content(answer).build());
         return AIResponse.builder().scope(EAIScope.NODE).mode(EAIMode.CHAT).data(NodeChatResponse.builder()
                 .roadmapId(options.getRoadmapId()).nodeId(options.getNodeId()).userPrompt(request.getUserPrompt())
-                .messageResponse(mapper.toResponse(saved)).build()).build();
+                .messageResponse(mapper.toResponse(saved))
+                .quota(source.plainText().isBlank() ? quotaOf(limiter.peek(user, authorities())) : quotaOf(held.get().quota()))
+                .build()).build();
+    }
+
+    private static NodeChatResponse.ChatQuota quotaOf(ChatDailyLimiter.Quota quota) {
+        return quota == null || quota.limit() < 0 ? null
+                : new NodeChatResponse.ChatQuota(quota.limit(), quota.remaining(), quota.resetAt());
+    }
+
+    private static java.util.Collection<? extends org.springframework.security.core.GrantedAuthority> authorities() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? java.util.List.of() : auth.getAuthorities();
     }
     static String memoryKey(String user, UUID session, NodeChatSourceClient.Source source) {
         try {

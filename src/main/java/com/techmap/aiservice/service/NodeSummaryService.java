@@ -18,6 +18,7 @@ public class NodeSummaryService {
 
   private final ChatClient.Builder chatClientBuilder;
   private final RoadMapService roadMapService;
+  private final com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
   /**
    * Summarize node content using AI
@@ -45,7 +46,9 @@ public class NodeSummaryService {
     }
 
     // 3. Call AI to summarize
-    String summary = callAIForSummary(node.getLabel(), content);
+    // Only reached when there is content to summarise, so an empty node costs nothing.
+    String summary = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.NODE_SUMMARY, 1,
+        () -> callAIForSummary(node.getLabel(), content));
 
     // 4. Build response
     return NodeSummaryResponse.builder()

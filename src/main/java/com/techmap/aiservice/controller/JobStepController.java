@@ -35,6 +35,7 @@ public class JobStepController {
     private final RoadmapGenerationJobService jobService;
     private final RoadmapGenerationPipeline pipeline;
     private final SecurityUtils securityUtils;
+    private final com.techmap.aiservice.service.credit.RoadmapJobCredit jobCredit;
 
     @PostMapping("/{jobId}/steps/{stepId}/retry")
     public ResponseEntity<?> retryStep(@PathVariable String jobId, @PathVariable String stepId) {
@@ -72,8 +73,34 @@ public class JobStepController {
                             .build());
         }
 
-        jobStepService.resetStepsFrom(jobId, step.getStepOrder());
-        jobService.updateJobStatus(jobId, GenerationJobStatus.PROCESSING);
+        // Claim the job before billing: a double click or a second tab must not be billed for the same run.
+        if (!jobService.claimFailedJob(jobId)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.builder()
+                            .message(N8nErrorCode.JOB_NOT_RETRYABLE.name())
+                            .build());
+        }
+
+        // Re-running steps is a new run and is debited like one; the failed run was already refunded.
+        String creditReference;
+        try {
+            creditReference = jobCredit.chargeRun(jobId, userId);
+        } catch (RuntimeException failure) {
+            jobService.releaseClaim(jobId);
+            if (failure instanceof com.techmap.aiservice.exception.AppException refused) {
+                return com.techmap.aiservice.service.credit.RoadmapJobCredit.refusal(refused);
+            }
+            throw failure;
+        }
+
+        try {
+            jobStepService.resetStepsFrom(jobId, step.getStepOrder());
+            jobService.updateJobStatus(jobId, GenerationJobStatus.PROCESSING);
+        } catch (RuntimeException failure) {
+            jobCredit.refundRun(creditReference);
+            jobService.releaseClaim(jobId);
+            throw failure;
+        }
 
         GenerateRoadmapRequest request = GenerateRoadmapRequest.builder()
                 .topic(job.getTopic())
@@ -82,7 +109,14 @@ public class JobStepController {
                 .roadmapCategoryId(job.getRoadmapCategoryId())
                 .build();
 
-        pipeline.executeFrom(jobId, request, step.getStepOrder(), step.getInput());
+        try {
+            pipeline.executeFrom(jobId, request, step.getStepOrder(), step.getInput());
+        } catch (java.util.concurrent.RejectedExecutionException full) {
+            // Marking the job failed refunds this run.
+            jobService.updateJobError(jobId, N8nErrorCode.PIPELINE_QUEUE_FULL.name(), "Pipeline queue is full");
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.builder().message(N8nErrorCode.PIPELINE_QUEUE_FULL.name()).build());
+        }
 
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(ApiResponse.builder()

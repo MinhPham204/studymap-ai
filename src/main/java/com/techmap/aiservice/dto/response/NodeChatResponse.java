@@ -13,4 +13,8 @@ public class NodeChatResponse {
     String nodeId;
     String userPrompt;
     ChatMessageResponse messageResponse;
+    /** Today's chatbot budget after this answer; null when it is not counted or not known. */
+    ChatQuota quota;
+
+    public record ChatQuota(long limit, long remaining, java.time.Instant resetAt) {}
 }

@@ -13,6 +13,10 @@ public enum ErrorCode {
     NODE_CHAT_SOURCE_CHANGED(4013, "Node source changed. Reload before asking again.", HttpStatus.CONFLICT),
     NODE_CHAT_UNAVAILABLE(4014, "Chat is temporarily unavailable. Please try again.", HttpStatus.SERVICE_UNAVAILABLE),
     NODE_CHAT_SOURCE_TOO_LARGE(4015, "Node content exceeds the chat source limit.", HttpStatus.PAYLOAD_TOO_LARGE),
+    AI_INSUFFICIENT_CREDITS(4020, "Not enough credits for this AI task.", HttpStatus.PAYMENT_REQUIRED),
+    AI_CREDIT_UNAVAILABLE(4021, "Credit service is temporarily unavailable. Please try again.", HttpStatus.SERVICE_UNAVAILABLE),
+    AI_CREDIT_CONFLICT(4022, "This request key was already used.", HttpStatus.CONFLICT),
+    AI_CHAT_DAILY_LIMIT(4030, "You have used all chatbot questions for today.", HttpStatus.TOO_MANY_REQUESTS),
     ACCESS_DENIED(4001, "Access denied.", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(4000, "Invalid request.", HttpStatus.BAD_REQUEST);
 

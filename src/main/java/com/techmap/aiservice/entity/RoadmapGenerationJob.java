@@ -58,6 +58,9 @@ public class RoadmapGenerationJob {
     String errorCode;
     String errorMessage;
 
+    // Reference of the latest credit debit for this job; the FAILED path refunds exactly this run.
+    String creditReference;
+
     // Retry tracking
     Integer retryCount;
     Instant lastRetryAt;

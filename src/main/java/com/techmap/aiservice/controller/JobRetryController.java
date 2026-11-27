@@ -34,6 +34,7 @@ public class JobRetryController {
     private final N8nCallbackService callbackService;
     private final SecurityUtils securityUtils;
     private final JobExecutionLockService lockService;
+    private final com.techmap.aiservice.service.credit.RoadmapJobCredit jobCredit;
     private final JobStepService jobStepService;
 
     @PostMapping("/{jobId}/retry")
@@ -69,10 +70,34 @@ public class JobRetryController {
                             .build());
         }
 
+        // Claim the job before billing so a concurrent job or step retry cannot be billed for the same run.
+        if (!jobService.claimFailedJob(jobId)) {
+            lockService.releaseLock(userId);
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.builder()
+                            .message(N8nErrorCode.JOB_NOT_RETRYABLE.name())
+                            .build());
+        }
+
+        // A retry is a new run: debit it before anything restarts. The failed run was already refunded.
+        String creditReference;
+        try {
+            creditReference = jobCredit.chargeRun(jobId, userId);
+        } catch (RuntimeException failure) {
+            jobService.releaseClaim(jobId);
+            lockService.releaseLock(userId);
+            if (failure instanceof com.techmap.aiservice.exception.AppException refused) {
+                return com.techmap.aiservice.service.credit.RoadmapJobCredit.refusal(refused);
+            }
+            throw failure;
+        }
+
         // Reset job to PROCESSING
         try {
             jobService.updateJobStatus(jobId, GenerationJobStatus.PROCESSING);
         } catch (Exception e) {
+            jobCredit.refundRun(creditReference);
+            jobService.releaseClaim(jobId);
             lockService.releaseLock(userId);
             log.error("Failed to reset job {} for retry: {}", jobId, e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

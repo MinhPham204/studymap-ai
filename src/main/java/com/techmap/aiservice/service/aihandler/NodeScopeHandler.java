@@ -48,6 +48,7 @@ public class NodeScopeHandler implements AIScopeHandler {
     ObjectMapper objectMapper;
     ChatMessageMapper  chatMessageMapper;
     IngestNodePublisher ingestNodePublisher;
+    com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
     @Override
     public EAIScope getScope() {
@@ -104,7 +105,9 @@ public class NodeScopeHandler implements AIScopeHandler {
         log.info("Generating content node");
         String systemPrompt = promptTemplateFactory.buildGenContentNodePrompt();
 
-        String result = aiChatExecutor.executeForEntity(systemPrompt, userPrompt, String.class);
+        // Credit is debited before the LLM call and returned if it fails.
+        String result = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.NODE_GENERATE, 1,
+                () -> aiChatExecutor.executeForText(systemPrompt, userPrompt));
 
         log.info("Generated result for content node");
 
