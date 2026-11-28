@@ -2,7 +2,7 @@ package com.techmap.aiservice.service;
 
 import com.techmap.aiservice.dto.request.NodeSummaryRequest;
 import com.techmap.aiservice.dto.response.NodeSummaryResponse;
-import com.techmap.aiservice.entity.roadmap.Node;
+import com.techmap.aiservice.service.nodechat.NodeChatSourceClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -17,29 +17,27 @@ import org.springframework.stereotype.Service;
 public class NodeSummaryService {
 
   private final ChatClient.Builder chatClientBuilder;
-  private final RoadMapService roadMapService;
+  private final NodeChatSourceClient sources;
   private final com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
   /**
    * Summarize node content using AI
-   * 
+   *
    * @param request contains roadmapId and nodeId
-   * @return NodeSummaryResponse with summary
+   * @return NodeSummaryResponse with summary; originalContent is the plain text of the lesson
    */
   public NodeSummaryResponse summarizeNodeContent(NodeSummaryRequest request) {
-    // 1. Get node from roadmap
-    Node node = roadMapService.getNodeById(request.getRoadmapId(), request.getNodeId())
-        .orElseThrow(() -> new RuntimeException("Node not found with id: " + request.getNodeId()
-            + " in roadmap: " + request.getRoadmapId()));
+    // 1. roadmap-service returns the lesson only to callers who may view it, before anything is charged
+    var source = sources.load(request.getRoadmapId(), request.getNodeId());
 
-    String content = node.getContent();
+    String content = source.plainText();
 
     // 2. Check if content is empty
-    if (content == null || content.isBlank()) {
+    if (content.isBlank()) {
       return NodeSummaryResponse.builder()
           .roadmapId(request.getRoadmapId())
           .nodeId(request.getNodeId())
-          .nodeLabel(node.getLabel())
+          .nodeLabel(source.nodeLabel())
           .originalContent(content)
           .summary("Node không có nội dung để tóm tắt.")
           .build();
@@ -48,13 +46,13 @@ public class NodeSummaryService {
     // 3. Call AI to summarize
     // Only reached when there is content to summarise, so an empty node costs nothing.
     String summary = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.NODE_SUMMARY, 1,
-        () -> callAIForSummary(node.getLabel(), content));
+        () -> callAIForSummary(source.nodeLabel(), content));
 
     // 4. Build response
     return NodeSummaryResponse.builder()
         .roadmapId(request.getRoadmapId())
         .nodeId(request.getNodeId())
-        .nodeLabel(node.getLabel())
+        .nodeLabel(source.nodeLabel())
         .originalContent(content)
         .summary(summary)
         .build();

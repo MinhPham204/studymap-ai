@@ -52,7 +52,7 @@ class NodeChatServiceTest {
         var req = request();
         var expected = com.techmap.aiservice.dto.response.AIResponse.builder().scope(EAIScope.NODE).build();
         when(chat.chat(req)).thenReturn(expected);
-        var handler = new com.techmap.aiservice.service.aihandler.NodeScopeHandler(chat, null, null, null, null, null, null, null, null, null, null, null);
+        var handler = new com.techmap.aiservice.service.aihandler.NodeScopeHandler(chat, null, null, null, null, null);
         assertThat(handler.handle(req)).isSameAs(expected);
     }
     @Test void chatUsesApiRechecksSourceAndOnlyWritesAfterSuccessfulModel() {

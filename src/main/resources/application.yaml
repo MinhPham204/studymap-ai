@@ -14,6 +14,14 @@ spring:
         instance:
           service-url: ${ROADMAP_AI_SERVICE_URL:http://localhost:8085/ai}
           name: roadmap-ai-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Same realm as the gateway. The issuer is the public URL in the token; the key URL must be reachable
+          # from this service. An empty value stops startup.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/tech_map}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/tech_map/protocol/openid-connect/certs}
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://localhost:5433/profile-db}
     username: ${POSTGRES_USERNAME:profile_user}

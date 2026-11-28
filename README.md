@@ -34,10 +34,19 @@ Direct base: `http://localhost:8085/ai`; Gateway base: `http://localhost:8090/ai
 | GET | `/jobs/{jobId}/steps/{stepId}` | Step details |
 | POST | `/jobs/{jobId}/steps/{stepId}/retry` | Retry a step |
 | POST | `/jobs/{jobId}/steps/{stepId}/acknowledge` | Acknowledge a step |
-| POST | `/node/summary` | Summarize the requested roadmap/node |
-| GET | `/node/summary/{roadmapId}/{nodeId}` | Summary by path parameters |
-| GET | `/test/grpc/roadmap/{id}` | Diagnostic Roadmap gRPC call |
-| POST | `/test/ingest-node` | Diagnostic ingest message publication |
+| POST | `/node/summary` | Summarize a node the caller may view; `originalContent` is plain text |
+| GET | `/node/summary/{roadmapId}/{nodeId}` | Summary by path parameters, same permission |
+
+### Access to roadmap content
+
+Every request needs a verified token (see Configuration). Node tasks ask `roadmap-service` with the caller's own token before any credit is charged or model called; this service does not decide access from its MongoDB copy.
+
+| Task | Roadmap Service source | Required access |
+| --- | --- | --- |
+| NODE/CHAT, node summary | `GET /api/roadmap/{roadmapId}/nodes/{nodeId}/chat-source` | Owner, `VIEW`, `EDIT`, or a `PUBLIC` roadmap |
+| NODE/GENERATE | `GET /api/roadmap/{roadmapId}/nodes/{nodeId}/authoring-context` | Owner or `EDIT` |
+
+Refusals are `403`, unknown roadmap/node `404`, an unavailable or invalid answer `503`. NODE/GENERATE returns the draft to the author only; it no longer publishes an ingest event. ROADMAP/QUIZ uses only `options.title` and reads no roadmap data.
 
 `RoadmapGeneratorController.java` is fully commented out; its `/roadmap/generate` routes are not active. The old `/api/...`, `/sse`, and `/node/summarise` paths are not the current API.
 
@@ -74,8 +83,8 @@ The normal envelope uses `code` / `message` / **`result`**; the generation respo
 - Spring AI chat uses OpenAI (`OPENAI_MODEL`, default `gpt-4o-mini`) and embeddings `text-embedding-3-small`; Groq, Gemini, and Pinecone are not the active configured providers.
 - `ChatSessionServiceImpl` queries/creates user-and-context sessions in PostgreSQL. Spring AI's JDBC message memory is a separate table/mechanism.
 - The current RAG advisor retrieves from pgvector filtered by `nodeId`, with topK 5 and similarity threshold 0.3. Enum-supported scopes/modes do not guarantee every declared combination has a completed handler.
-- Node summaries fetch roadmap/node content through the current Roadmap service layer and use Spring AI; do not assume all reads use gRPC simply because a gRPC client exists.
-- RabbitMQ node ingestion uses `ai.ingest.node.queue`. Generation completion publishes an integration event; current Payment has no corresponding credit-consumption listener implementing the described future payment hook.
+- Node summaries and node drafting read from `roadmap-service` over REST with the caller's token (see Access to roadmap content); do not assume all reads use gRPC simply because a gRPC client exists.
+- RabbitMQ node ingestion uses `ai.ingest.node.queue`. No endpoint in this service publishes to it any more; the listener stays until the embedding-sync cutover. Generation completion publishes an integration event; current Payment has no corresponding credit-consumption listener implementing the described future payment hook.
 - Redis notification events use `notification_stream` and the AI notification event types consumed by Notification.
 
 ## Configuration
@@ -100,10 +109,14 @@ The normal envelope uses `code` / `message` / **`result`**; the generation respo
 | `AI_RETRY_MAX_COUNT` | `3` |
 | `SPRING_BOOT_ADMIN_URL` | `http://localhost:8095` |
 | `ROADMAP_AI_SERVICE_URL` | `http://localhost:8085/ai` |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8080/realms/tech_map`; must equal the gateway's issuer; empty stops startup |
+| `KEYCLOAK_JWK_SET_URI` | `http://localhost:8080/realms/tech_map/protocol/openid-connect/certs`; must be reachable from this service; empty stops startup |
 
 JPA uses `ddl-auto: update`, pgvector schema initialization is enabled, and Spring AI JDBC chat-memory initialization is `always`. Prepare PostgreSQL's AI schema/extensions for a fresh database as described in StudyMap; a new MongoDB URI does not create PostgreSQL structures.
 
-The gRPC address is configured as `grpc.client.roadmap-service.address: static://roadmap-service:9083`. Override that property for a host-run AI process. The service uses `TrustedGatewayJwtDecoder`, parsing JWT claims without independent signature/issuer/expiry verification; external requests depend on Gateway validation. `KEYCLOAK_ISSUER_URI` / `KEYCLOAK_JWK_SET_URI` are not currently read here.
+The gRPC address is configured as `grpc.client.roadmap-service.address: static://roadmap-service:9083`. Override that property for a host-run AI process.
+
+The service verifies each bearer token itself (RS256 signature against the realm keys, issuer, expiry, and required `exp`/`sub`), including the `?token=` used by job streams. Self-made tokens are rejected; use a real Keycloak token for manual tests. Root and standalone Compose publish `8085` on `127.0.0.1` only. Other services still using `TrustedGatewayJwtDecoder` are not covered by this.
 
 ## Run and inspect
 

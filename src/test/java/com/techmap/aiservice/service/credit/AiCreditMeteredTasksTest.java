@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techmap.aiservice.dto.request.AIRequest;
 import com.techmap.aiservice.dto.request.NodeSummaryRequest;
 import com.techmap.aiservice.entity.AiCreditCharge;
-import com.techmap.aiservice.entity.roadmap.Node;
-import com.techmap.aiservice.entity.roadmap.RoadMap;
 import com.techmap.aiservice.entity.quiz.QuestionList;
 import com.techmap.aiservice.enums.EAIMode;
 import com.techmap.aiservice.enums.EAIScope;
@@ -15,9 +13,10 @@ import com.techmap.aiservice.repository.AiCreditChargeRepository;
 import com.techmap.aiservice.service.AIChatExecutor;
 import com.techmap.aiservice.service.NodeSummaryService;
 import com.techmap.aiservice.service.PromptTemplateFactory;
-import com.techmap.aiservice.service.RoadMapService;
 import com.techmap.aiservice.service.aihandler.NodeScopeHandler;
 import com.techmap.aiservice.service.aihandler.RoadmapScopeHandler;
+import com.techmap.aiservice.service.nodechat.NodeAuthoringContextClient;
+import com.techmap.aiservice.service.nodechat.NodeChatSourceClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,7 +52,8 @@ class AiCreditMeteredTasksTest {
     @Mock MongoTemplate mongo;
     @Mock PaymentCreditClient payment;
     @Mock AIChatExecutor executor;
-    @Mock RoadMapService roadMapService;
+    @Mock NodeAuthoringContextClient authoringContexts;
+    @Mock NodeChatSourceClient sources;
     @Mock PromptTemplateFactory prompts;
     @Mock(answer = Answers.RETURNS_DEEP_STUBS) ChatClient.Builder chatBuilder;
 
@@ -116,7 +115,7 @@ class AiCreditMeteredTasksTest {
 
     @Test
     void nodeGenerationDoesNotChargeForAnUnknownNode() {
-        when(roadMapService.getRoadmapById("r1")).thenReturn(Optional.empty());
+        when(authoringContexts.load("r1", "n1")).thenThrow(new AppException(ErrorCode.NODE_CHAT_SOURCE_NOT_FOUND));
 
         assertThatThrownBy(() -> nodeHandler().handle(nodeGenerateRequest())).isInstanceOf(AppException.class);
         verifyNoInteractions(payment, executor);
@@ -144,10 +143,9 @@ class AiCreditMeteredTasksTest {
 
     @Test
     void summaryOfAnEmptyNodeCostsNothing() {
-        var node = Node.builder().nodeId("n1").label("Empty").content("  ").build();
-        when(roadMapService.getNodeById("r1", "n1")).thenReturn(Optional.of(node));
+        when(sources.load("r1", "n1")).thenReturn(new NodeChatSourceClient.Source("r1", "n1", "rev", "  "));
 
-        var response = new NodeSummaryService(chatBuilder, roadMapService, gate)
+        var response = new NodeSummaryService(chatBuilder, sources, gate)
                 .summarizeNodeContent(NodeSummaryRequest.builder().roadmapId("r1").nodeId("n1").build());
 
         assertThat(response.getSummary()).contains("không có nội dung");
@@ -156,12 +154,12 @@ class AiCreditMeteredTasksTest {
 
     @Test
     void summaryDebitsBeforeCallingTheModel() {
-        var node = Node.builder().nodeId("n1").label("Java").content("Classes and objects").build();
-        when(roadMapService.getNodeById("r1", "n1")).thenReturn(Optional.of(node));
+        when(sources.load("r1", "n1"))
+                .thenReturn(new NodeChatSourceClient.Source("r1", "n1", "rev", "Classes and objects"));
         when(chatBuilder.build().prompt(any(org.springframework.ai.chat.prompt.Prompt.class)).call().content())
                 .thenReturn("- summary");
 
-        var response = new NodeSummaryService(chatBuilder, roadMapService, gate)
+        var response = new NodeSummaryService(chatBuilder, sources, gate)
                 .summarizeNodeContent(NodeSummaryRequest.builder().roadmapId("r1").nodeId("n1").build());
 
         assertThat(response.getSummary()).isEqualTo("- summary");
@@ -171,9 +169,8 @@ class AiCreditMeteredTasksTest {
     // ---- helpers ----
 
     private void stubNode() {
-        var node = Node.builder().nodeId("n1").label("Java").build();
-        var roadmap = RoadMap.builder().name("Backend").description("desc").nodes(List.of(node)).build();
-        when(roadMapService.getRoadmapById("r1")).thenReturn(Optional.of(roadmap));
+        when(authoringContexts.load("r1", "n1")).thenReturn(
+                new NodeAuthoringContextClient.AuthoringContext("r1", "n1", "Backend", "desc", "Java"));
         lenient().when(prompts.buildGenContentNodePrompt()).thenReturn("system");
     }
 
@@ -192,8 +189,7 @@ class AiCreditMeteredTasksTest {
     }
 
     private NodeScopeHandler nodeHandler() {
-        return new NodeScopeHandler(null, roadMapService, null, executor, prompts, null, null, null,
-                new ObjectMapper(), null, mock(com.techmap.aiservice.messaging.publisher.IngestNodePublisher.class), gate);
+        return new NodeScopeHandler(null, authoringContexts, executor, prompts, new ObjectMapper(), gate);
     }
 
     private RoadmapScopeHandler roadmapHandler() {
