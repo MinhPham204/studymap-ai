@@ -2,13 +2,21 @@ package com.techmap.aiservice.config.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
@@ -81,9 +89,29 @@ public class SecurityConfig {
         return source;
     }
 
+    /**
+     * Verifies every token here as well as at the gateway: signature against the realm keys, issuer, lifetime and
+     * the claims this service relies on. Keys are fetched lazily, so startup does not depend on Keycloak being up.
+     */
     @Bean
-    public JwtDecoder jwtDecoder() {
-        return new TrustedGatewayJwtDecoder();
+    public JwtDecoder jwtDecoder(
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuer,
+            @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:}") String jwkSetUri) {
+        requireConfigured("spring.security.oauth2.resourceserver.jwt.issuer-uri (KEYCLOAK_ISSUER_URI)", issuer);
+        requireConfigured("spring.security.oauth2.resourceserver.jwt.jwk-set-uri (KEYCLOAK_JWK_SET_URI)", jwkSetUri);
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        // The default validators accept a token without exp; a caller identity also needs a subject.
+        OAuth2TokenValidator<Jwt> identity = jwt -> jwt.getExpiresAt() != null && StringUtils.hasText(jwt.getSubject())
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token needs exp and sub", null));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), identity));
+        return decoder;
+    }
+
+    private static void requireConfigured(String property, String value) {
+        if (!StringUtils.hasText(value)) {
+            throw new IllegalStateException("Missing required configuration: " + property);
+        }
     }
 
     @Bean

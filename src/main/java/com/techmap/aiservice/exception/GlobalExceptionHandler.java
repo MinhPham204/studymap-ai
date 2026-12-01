@@ -38,6 +38,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.getStatusCode()).body(apiResponse);
     };
 
+    /** Out of daily chatbot questions: 429 with what the UI needs to show when asking works again. */
+    @ExceptionHandler(value = com.techmap.aiservice.service.nodechat.ChatLimitExceededException.class)
+    ResponseEntity<ApiResponse<Object>> handleChatLimit(com.techmap.aiservice.service.nodechat.ChatLimitExceededException e) {
+        ErrorCode errorCode = e.getErrorCode();
+        return ResponseEntity.status(errorCode.getStatusCode()).body(ApiResponse.builder()
+                .code(errorCode.getCode()).message(errorCode.getMessage())
+                .result(java.util.Map.of("limit", e.getLimit(), "remaining", 0, "resetAt", e.getResetAt().toString()))
+                .build());
+    }
+
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<Object>> handleAppException(AppException e) {
         ErrorCode errorCode = e.getErrorCode();

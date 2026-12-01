@@ -11,6 +11,8 @@ import java.util.Optional;
 
 @Repository
 public interface RoadmapGenerationJobRepository extends MongoRepository<RoadmapGenerationJob, String> {
+    java.util.Optional<com.techmap.aiservice.entity.RoadmapGenerationJob> findByCreditReference(String creditReference);
+
     Optional<RoadmapGenerationJob> findByJobId(String jobId);
 
     Page<RoadmapGenerationJob> findByUserId(String userId, Pageable pageable);

@@ -3,34 +3,20 @@ package com.techmap.aiservice.service.aihandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techmap.aiservice.dto.request.AIRequest;
 import com.techmap.aiservice.dto.request.GenContentNodeOptionsRequest;
-import com.techmap.aiservice.dto.request.NodeChatOptionsRequest;
 import com.techmap.aiservice.dto.response.AIResponse;
-import com.techmap.aiservice.dto.response.ChatMessageResponse;
-import com.techmap.aiservice.dto.response.NodeChatResponse;
-import com.techmap.aiservice.entity.chat.ChatMessage;
-import com.techmap.aiservice.entity.chat.ChatSession;
-import com.techmap.aiservice.entity.roadmap.Node;
-import com.techmap.aiservice.entity.roadmap.RoadMap;
 import com.techmap.aiservice.enums.EAIMode;
 import com.techmap.aiservice.enums.EAIScope;
-import com.techmap.aiservice.enums.EMessageRole;
 import com.techmap.aiservice.exception.AppException;
 import com.techmap.aiservice.exception.ErrorCode;
-import com.techmap.aiservice.dto.rabbitmq.IngestNodeMessage;
-import com.techmap.aiservice.mapper.ChatMessageMapper;
-import com.techmap.aiservice.messaging.publisher.IngestNodePublisher;
-import com.techmap.aiservice.rag.DocumentIngestFactory;
-import com.techmap.aiservice.rag.RagAdvisorFactory;
-import com.techmap.aiservice.repository.ai.ChatMessageRepository;
-import com.techmap.aiservice.repository.ai.ChatSessionRepository;
 import com.techmap.aiservice.service.*;
-import io.swagger.v3.core.util.Json;
+import com.techmap.aiservice.service.nodechat.NodeAuthoringContextClient;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.stereotype.Component;
+
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -38,16 +24,11 @@ import org.springframework.stereotype.Component;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class NodeScopeHandler implements AIScopeHandler {
     com.techmap.aiservice.service.nodechat.NodeChatService nodeChatService;
-    RoadMapService roadMapService;
-    DocumentIngestFactory documentIngest;
+    NodeAuthoringContextClient authoringContexts;
     AIChatExecutor aiChatExecutor;
     PromptTemplateFactory promptTemplateFactory;
-    RagAdvisorFactory ragAdvisorFactory;
-    ChatMessageRepository chatMessageRepository;
-    ChatSessionRepository chatSessionRepository;
     ObjectMapper objectMapper;
-    ChatMessageMapper  chatMessageMapper;
-    IngestNodePublisher ingestNodePublisher;
+    com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
     @Override
     public EAIScope getScope() {
@@ -76,45 +57,31 @@ public class NodeScopeHandler implements AIScopeHandler {
                         request.getOptions(),
                         GenContentNodeOptionsRequest.class
                 );
-        String roadmapId = options.getRoadmapId();
-        String nodeId = options.getNodeId();
-
-        if(roadmapId == null || nodeId == null){
-            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
+        if (options == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
         }
-        // get roadmap ny id
-        RoadMap roadmap = roadMapService.getRoadmapById(roadmapId).orElseThrow( () ->
-               new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION)
-        );
 
-        // Get node from roadmap
-        Node node = roadmap.getNodes().stream()
-                .filter(n -> n.getNodeId().equals(nodeId))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Node not found"));
+        // roadmap-service proves edit permission (and rejects blank ids) before any credit or model call.
+        var node = authoringContexts.load(options.getRoadmapId(), options.getNodeId());
         // user prompt
         String userPrompt = String.format(
                 "%s. Based on the language of this request, generate learning content for the node \"%s\" in the roadmap \"%s\". Description: %s.",
                 request.getUserPrompt(),
-                node.getLabel(),
-                roadmap.getName(),
-                roadmap.getDescription()
+                Objects.toString(node.nodeLabel(), ""),
+                Objects.toString(node.roadmapName(), ""),
+                Objects.toString(node.roadmapDescription(), "")
         );
 
         log.info("Generating content node");
         String systemPrompt = promptTemplateFactory.buildGenContentNodePrompt();
 
-        String result = aiChatExecutor.executeForEntity(systemPrompt, userPrompt, String.class);
+        // Credit is debited before the LLM call and returned if it fails.
+        String result = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.NODE_GENERATE, 1,
+                () -> aiChatExecutor.executeForText(systemPrompt, userPrompt));
 
         log.info("Generated result for content node");
 
-        // ingest generated content into vector store so node chat (RAG) can retrieve it
-        node.setContent(result);
-        ingestNodePublisher.sendIngestNodeEvent(IngestNodeMessage.builder()
-                .roadmapId(roadmapId)
-                .node(node)
-                .build());
-
+        // The draft only goes back to the author. Nothing unsaved is written to the retrieval index.
         return AIResponse.builder()
                 .scope(request.getScope())
                 .mode(request.getMode())

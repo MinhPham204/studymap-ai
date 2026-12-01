@@ -48,6 +48,26 @@ public class AIChatExecutorImpl implements AIChatExecutor {
                 lastException);
     }
 
+    @Override
+    public String executeForText(String systemPrompt, String userPrompt) {
+        String raw = chatClient.prompt()
+                .system(systemPrompt)
+                .user(userPrompt)
+                .call()
+                .content();
+        String text = raw == null ? "" : stripOuterFence(raw.strip());
+        if (text.isBlank()) throw new RuntimeException("AI returned no content");
+        return text;
+    }
+
+    // Removes a markdown fence only when it wraps the whole answer.
+    private String stripOuterFence(String s) {
+        if (!s.startsWith("```") || !s.endsWith("```")) return s;
+        int firstNewline = s.indexOf('\n');
+        int lastFence = s.lastIndexOf("```");
+        return firstNewline != -1 && lastFence > firstNewline ? s.substring(firstNewline + 1, lastFence).strip() : s;
+    }
+
     // Strips markdown code fences and extracts the first {...} block from the AI response.
     private String extractJson(String raw) {
         if (raw == null) return "{}";

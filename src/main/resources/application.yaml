@@ -14,6 +14,14 @@ spring:
         instance:
           service-url: ${ROADMAP_AI_SERVICE_URL:http://localhost:8085/ai}
           name: roadmap-ai-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Same realm as the gateway. The issuer is the public URL in the token; the key URL must be reachable
+          # from this service. An empty value stops startup.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/tech_map}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/tech_map/protocol/openid-connect/certs}
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://localhost:5433/profile-db}
     username: ${POSTGRES_USERNAME:profile_user}
@@ -98,6 +106,29 @@ ai:
     interval-minutes: ${AI_WATCHDOG_INTERVAL_MINUTES:2}
   retry:
     max-count: ${AI_RETRY_MAX_COUNT:3}
+  # Credit per content-creating AI task. The prices are placeholders until the product owner fixes them.
+  credit:
+    enabled: ${AI_CREDIT_ENABLED:true}
+    cost:
+      roadmap-generate: ${AI_CREDIT_COST_ROADMAP_GENERATE:10}
+      node-generate: ${AI_CREDIT_COST_NODE_GENERATE:2}
+      node-summary: ${AI_CREDIT_COST_NODE_SUMMARY:1}
+      knowledge-check: ${AI_CREDIT_COST_KNOWLEDGE_CHECK:3}
+      knowledge-check-per-item: ${AI_CREDIT_COST_KNOWLEDGE_CHECK_PER_ITEM:0}
+      roadmap-quiz: ${AI_CREDIT_COST_ROADMAP_QUIZ:3}
+    # A debit still open after this long is refunded (the process died between the debit and the result).
+    stale-after-minutes: ${AI_CREDIT_STALE_AFTER_MINUTES:15}
+  # Chatbot questions per user per day (Vietnam time). Chat costs no credit. Numbers are placeholders until decided.
+  chat:
+    daily-limit:
+      enabled: ${AI_CHAT_DAILY_LIMIT_ENABLED:true}
+      student: ${AI_CHAT_DAILY_LIMIT_STUDENT:20}
+      teacher: ${AI_CHAT_DAILY_LIMIT_TEACHER:100}
+
+app:
+  payment-service:
+    url: ${PAYMENT_REST_URL:http://localhost:8087/payment}
+    internal-api-key: ${INTERNAL_API_KEY:}
 
 # Swagger/OpenAPI Configuration
 springdoc:
