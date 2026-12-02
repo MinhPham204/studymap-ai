@@ -2,6 +2,9 @@ server:
   port: 8085
   servlet:
     context-path: /ai
+app:
+  knowledge-check:
+    internal-api-key: ${KNOWLEDGE_CHECK_INTERNAL_API_KEY:${INTERNAL_API_KEY:}}
 spring:
   config:
     import: "optional:file:.env[.properties]"

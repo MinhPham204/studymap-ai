@@ -45,6 +45,7 @@ public class NodeChatSourceClient {
         try {
             var uri = UriComponentsBuilder.fromUriString(base.replaceAll("/+$", ""))
                     .pathSegment("api", "roadmap", "{roadmap}", "nodes", "{node}", "chat-source")
+                    .queryParam("published", "true")
                     .encode().buildAndExpand(roadmapId, nodeId).toUri();
             var response = rest.exchange(uri, HttpMethod.GET, new HttpEntity<Void>(headers), Envelope.class);
             var body = response.getBody();

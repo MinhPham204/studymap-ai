@@ -21,7 +21,7 @@ class NodeChatSourceClientTest {
             Jwt.withTokenValue("unit-fake").header("alg", "none").subject("user").build(), List.of())); }
     @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
     @Test void usesAuthorizedApiAndExactNodeRatherThanAiMongo() {
-        server.expect(requestTo("http://roadmap/road-map/api/roadmap/r/nodes/n/chat-source"))
+        server.expect(requestTo("http://roadmap/road-map/api/roadmap/r/nodes/n/chat-source?published=true"))
                 .andExpect(header("Authorization", "Bearer unit-fake")).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"code\":1000,\"result\":{\"roadmapId\":\"r\",\"nodeId\":\"n\",\"revision\":\"rev1\",\"plainText\":\"HashMap\"}}", MediaType.APPLICATION_JSON));
         assertThat(client.load("r", "n").plainText()).isEqualTo("HashMap"); server.verify();
