@@ -5,6 +5,9 @@ server:
 app:
   knowledge-check:
     internal-api-key: ${KNOWLEDGE_CHECK_INTERNAL_API_KEY:${INTERNAL_API_KEY:}}
+  payment-service:
+    url: ${PAYMENT_REST_URL:http://localhost:8087/payment}
+    internal-api-key: ${INTERNAL_API_KEY:}
 spring:
   config:
     import: "optional:file:.env[.properties]"
@@ -127,11 +130,6 @@ ai:
       enabled: ${AI_CHAT_DAILY_LIMIT_ENABLED:true}
       student: ${AI_CHAT_DAILY_LIMIT_STUDENT:20}
       teacher: ${AI_CHAT_DAILY_LIMIT_TEACHER:100}
-
-app:
-  payment-service:
-    url: ${PAYMENT_REST_URL:http://localhost:8087/payment}
-    internal-api-key: ${INTERNAL_API_KEY:}
 
 # Swagger/OpenAPI Configuration
 springdoc:
