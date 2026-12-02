@@ -38,7 +38,7 @@ class KnowledgeCheckAuthorizationTest {
     }
 
     private org.springframework.test.web.servlet.MockMvc mvc() {
-        var factory = new ProxyFactory(new KnowledgeCheckInternalController(executor, mapper, "test-only-key"));
+        var factory = new ProxyFactory(new KnowledgeCheckInternalController(executor, mapper, "test-only-key", com.techmap.aiservice.service.credit.UnmeteredGate.create()));
         factory.setProxyTargetClass(true);
         factory.addAdvisor(AuthorizationManagerBeforeMethodInterceptor.preAuthorize());
         return MockMvcBuilders.standaloneSetup(factory.getProxy())

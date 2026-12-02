@@ -2,11 +2,17 @@ services:
   roadmap-ai-service:
     build: .
     container_name: roadmap-ai-service
+    # Loopback only: other machines go through the gateway, containers use the service name.
     ports:
-      - "8085:8085"
+      - "127.0.0.1:8085:8085"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - ./.env
     environment:
+      # Same realm as the gateway: the issuer is the public URL, the key URL must be reachable from the container.
+      - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/tech_map}
+      - KEYCLOAK_JWK_SET_URI=${KEYCLOAK_JWK_SET_URI:-http://host.docker.internal:8080/realms/tech_map/protocol/openid-connect/certs}
       - MONGODB_URL=mongodb://mongodb:27017/roadmap-ai-db?directConnection=true
       # Standalone Compose reaches the shared PostgreSQL through its published host port.
       - POSTGRES_URL=jdbc:postgresql://host.docker.internal:5433/profile-db

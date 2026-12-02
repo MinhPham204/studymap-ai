@@ -45,6 +45,7 @@ public class RoadmapScopeHandler implements AIScopeHandler {
     JobExecutionLockService lockService;
     JobStepService jobStepService;
     SecurityUtils securityUtils;
+    com.techmap.aiservice.service.credit.AiCreditGate creditGate;
 
     public RoadmapScopeHandler(PromptTemplateFactory promptTemplateFactory,
                                 AIChatExecutor aiChatExecutor,
@@ -53,7 +54,8 @@ public class RoadmapScopeHandler implements AIScopeHandler {
                                 RoadmapGenerationJobService jobService,
                                 JobExecutionLockService lockService,
                                 JobStepService jobStepService,
-                                SecurityUtils securityUtils) {
+                                SecurityUtils securityUtils,
+                                com.techmap.aiservice.service.credit.AiCreditGate creditGate) {
         this.promptTemplateFactory = promptTemplateFactory;
         this.aiChatExecutor = aiChatExecutor;
         this.objectMapper = objectMapper;
@@ -62,6 +64,7 @@ public class RoadmapScopeHandler implements AIScopeHandler {
         this.lockService = lockService;
         this.jobStepService = jobStepService;
         this.securityUtils = securityUtils;
+        this.creditGate = creditGate;
     }
 
     @Override
@@ -86,7 +89,8 @@ public class RoadmapScopeHandler implements AIScopeHandler {
                 "Hãy tạo 10 câu hỏi trắc nghiệm tiếng Việt (4 lựa chọn) về chủ đề: %s. Đảm"
                 + " bảo các câu hỏi có độ khó trung bình.", options.getTitle());
 
-        QuestionList questions = aiChatExecutor.executeForEntity(systemPrompt, userMessage, QuestionList.class);
+        QuestionList questions = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.ROADMAP_QUIZ, 1,
+                () -> aiChatExecutor.executeForEntity(systemPrompt, userMessage, QuestionList.class));
         List<QuestionResponseDto> questionResponseDtos = questions.getQuestions().stream()
                 .map(QuestionMapper::toQuestionListResponseDto)
                 .collect(Collectors.toList());
@@ -113,12 +117,30 @@ public class RoadmapScopeHandler implements AIScopeHandler {
             throw new IllegalStateException(N8nErrorCode.USER_JOB_ALREADY_RUNNING.name());
         }
 
-        RoadmapGenerationJob job = jobService.createJob(
-                userId,
-                generateRequest.getTopic(),
-                generateRequest.getDescription(),
-                generateRequest.getMaxNodes(),
-                generateRequest.getRoadmapCategoryId());
+        // Debit before the job exists: a user without credit never gets a job, and nothing is dispatched unpaid.
+        String creditReference = creditGate.newReference(
+                com.techmap.aiservice.service.credit.AiCreditOperation.ROADMAP_GENERATE, userId);
+        try {
+            creditGate.charge(userId, com.techmap.aiservice.service.credit.AiCreditOperation.ROADMAP_GENERATE, 1, creditReference);
+        } catch (RuntimeException refused) {
+            lockService.releaseLock(userId);
+            throw refused;
+        }
+
+        RoadmapGenerationJob job;
+        try {
+            job = jobService.createJob(
+                    userId,
+                    generateRequest.getTopic(),
+                    generateRequest.getDescription(),
+                    generateRequest.getMaxNodes(),
+                    generateRequest.getRoadmapCategoryId());
+            jobService.setCreditReference(job.getJobId(), creditReference);
+        } catch (RuntimeException failure) {
+            creditGate.refund(creditReference);
+            lockService.releaseLock(userId);
+            throw failure;
+        }
 
         String jobId = job.getJobId();
         try {

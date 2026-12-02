@@ -19,9 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class KnowledgeCheckInternalController {
     private final KnowledgeCheckGenerator generator;
     private final String key;
+    private final com.techmap.aiservice.service.credit.AiCreditGate creditGate;
     public KnowledgeCheckInternalController(AIChatExecutor executor, ObjectMapper mapper,
-            @Value("${app.knowledge-check.internal-api-key:}") String key) {
-        this.generator = new KnowledgeCheckGenerator(executor, mapper); this.key = key;
+            @Value("${app.knowledge-check.internal-api-key:}") String key,
+            com.techmap.aiservice.service.credit.AiCreditGate creditGate) {
+        this.generator = new KnowledgeCheckGenerator(executor, mapper); this.key = key; this.creditGate = creditGate;
     }
     @PostMapping("/generate")
     public ResponseEntity<ApiResponse<Generated>> generate(
@@ -31,7 +33,12 @@ public class KnowledgeCheckInternalController {
         if (!MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
             return ResponseEntity.status(403).body(ApiResponse.<Generated>builder().message("FORBIDDEN").build());
         }
-        return ResponseEntity.ok(ApiResponse.<Generated>builder().result(generator.generate(request)).build());
+        // Validate first so a malformed request is never charged; the price may depend on the number of items.
+        int items = KnowledgeCheckValidator.counts(request).values().stream().mapToInt(Integer::intValue).sum();
+        // The forwarded teacher JWT identifies who pays; the credit is returned if generation fails.
+        var generated = creditGate.run(com.techmap.aiservice.service.credit.AiCreditOperation.KNOWLEDGE_CHECK, items,
+                () -> generator.generate(request));
+        return ResponseEntity.ok(ApiResponse.<Generated>builder().result(generated).build());
     }
     @ExceptionHandler(GenerationException.class)
     ResponseEntity<ApiResponse<Void>> failure(GenerationException failure) {

@@ -194,7 +194,7 @@ const database = {
   },
   indexPolicy: [
     "declaredIndexes la khai bao @Indexed/@CompoundIndex, khong phai danh sach index da tao tren DB.",
-    "Source hien tai khong bat auto-index-creation va khong co initializer tao cac index tren.",
+    "Source hien tai khong bat auto-index-creation. Ngoai le: config/AiCreditChargeIndexInitializer tao index cho ai_credit_charges luc khoi dong (referenceId unique), vi chong dung lai khoa yeu cau phu thuoc vao no.",
     "Live snapshot chi co _id_ tren moi collection. _id_ la unique index mac dinh cua MongoDB.",
     "File chi mo ta, khong tu tao unique/TTL index va khong tu xoa job het han."
   ],
