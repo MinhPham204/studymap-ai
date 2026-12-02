@@ -16,6 +16,7 @@ import com.techmap.aiservice.service.PromptTemplateFactory;
 import com.techmap.aiservice.service.RoadmapGenerationJobService;
 import com.techmap.aiservice.service.RoadmapGenerationPipeline;
 import com.techmap.aiservice.service.TavilySearchService;
+import com.techmap.aiservice.service.layout.RoadmapLayoutArranger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.beans.factory.annotation.Value;
@@ -152,6 +153,7 @@ public class RoadmapGenerationPipelineImpl implements RoadmapGenerationPipeline 
                     String layoutPrompt = promptTemplateFactory.buildRoadmapLayoutPrompt();
                     String structureJson = objectMapper.writeValueAsString(structure);
                     layout = aiChatExecutor.executeForEntity(layoutPrompt, structureJson, N8nGenRoadmapResponse.class);
+                    RoadmapLayoutArranger.arrange(layout);
                     Map<String, Object> layoutOutput = new HashMap<>();
                     layoutOutput.put("nodes", layout.getNodes());
                     layoutOutput.put("edges", layout.getEdges());
@@ -220,6 +222,8 @@ public class RoadmapGenerationPipelineImpl implements RoadmapGenerationPipeline 
             callbackService.publishProgressEvent(jobId, "content", 90);
 
             // Stage 5: Complete (100%)
+            // Numbered only now so that content expansion is prompted with the plain topic titles.
+            RoadmapLayoutArranger.numberSteps(layout);
             Map<String, Object> resultMap = objectMapper.convertValue(layout, Map.class);
             jobService.updateJobResult(jobId, resultMap);
             callbackService.publishTerminalEvent(jobId, true, null);
