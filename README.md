@@ -127,7 +127,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build roa
 docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --tail 100 roadmap-ai-service
 ```
 
-Root Compose uses `mongodb:27017/roadmap-ai-db`, `memap-postgres:5432/roadmap-ai-pg-db`, `redis:6379`, and `rabbitmq:5672`. Follow the [StudyMap setup guide](https://github.com/MinhPham204/StudyMap#readme).
+Root Compose uses `mongodb:27017/roadmap-ai-db`, `memap-postgres:5432/roadmap-ai-pg-db`, `redis:6379`, and `rabbitmq:5672`. Follow the [StudyMap setup guide](https://github.com/MinhPham204/studymap-platform#readme).
 
 [Standalone Compose](docker-compose.yml) joins external `studymap_memap-network` and expects infrastructure to exist. Unlike root Compose, its PostgreSQL URL is `host.docker.internal:5433/roadmap-ai-pg-db`; that address assumes a host/Docker setup providing it. Other broker/cache settings still come from `.env` and must be container-reachable.
 
@@ -149,4 +149,4 @@ On Unix use `./mvnw`. The current test suite contains only `AiserviceApplication
 
 [notify-studymap.yml](.github/workflows/notify-studymap.yml) sends `roadmap-ai-service-main-updated` on `main` pushes or manual runs when `STUDYMAP_DISPATCH_TOKEN` exists; otherwise it warns/skips. StudyMap's published updater tracks `main` on its default branch with 15-minute scheduled checks/manual runs.
 
-[Roadmap AI main](https://github.com/MinhPham204/roadmap-ai-service/tree/main) opens the branch directly; submodule entries open pinned commits.
+[Roadmap AI main](https://github.com/MinhPham204/studymap-ai/tree/main) opens the branch directly; submodule entries open pinned commits.

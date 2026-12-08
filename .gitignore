@@ -64,3 +64,8 @@ skills-lock.json
 .github/prompts/
 .github/chatmodes/
 .github/copilot-instructions.md
+
+# Local environment files (examples are tracked)
+.env
+.env.*
+!.env.example
